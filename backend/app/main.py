@@ -29,15 +29,24 @@ from app.services.reminders import run_deadline_reminder_sweep
 
 
 scheduler = BackgroundScheduler() if (BackgroundScheduler and not IS_SERVERLESS) else None
+_serverless_initialized = False
 
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
+def _ensure_initialized() -> None:
+    global _serverless_initialized
+    if _serverless_initialized:
+        return
     try:
         ensure_seed_data()
         run_deadline_reminder_sweep()
     except Exception as exc:
         print(f"[Startup] Initialization warning: {exc}")
+    _serverless_initialized = True
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    _ensure_initialized()
 
     if scheduler is not None and not scheduler.running:
         scheduler.add_job(run_deadline_reminder_sweep, "interval", hours=6, id="deadline_sweep", replace_existing=True)
@@ -53,7 +62,7 @@ app = FastAPI(
     title=settings.app_name,
     version="2.0.0",
     description="Enterprise IT Project Workflow Automation, Live Analytics & Team Command API",
-    lifespan=lifespan,
+    lifespan=None if IS_SERVERLESS else lifespan,
 )
 
 origins = [o.strip() for o in settings.cors_origins.split(",") if o.strip()]
@@ -77,7 +86,9 @@ app.add_middleware(
 
 @app.middleware("http")
 async def allow_private_network_access(request: Request, call_next):
-    """Support Chrome Private Network Access preflight when HTTPS frontends call local backend."""
+    """Ensure serverless initialization and Chrome Private Network Access preflight headers."""
+    if IS_SERVERLESS:
+        _ensure_initialized()
     response = await call_next(request)
     if request.headers.get("access-control-request-private-network") == "true":
         response.headers["Access-Control-Allow-Private-Network"] = "true"
