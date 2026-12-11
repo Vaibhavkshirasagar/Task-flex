@@ -1,0 +1,24 @@
+# Python / Backend
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+backend/uploads/
+
+# Node / Frontend
+node_modules/
+npm-debug.log*
+
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+*service-account*.json
+
+# Local nested repo clone artifact
+Task-flex/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
