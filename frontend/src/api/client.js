@@ -4,17 +4,17 @@ function resolveApiBase() {
   }
   if (typeof window !== "undefined") {
     const { port, hostname, protocol } = window.location;
-    if (port === "8010") {
+    if (port === "8010" || port === "5174" || port === "5173") {
       return "";
     }
-    // Vite dev server proxies /api automatically; static Live Server / dist calls backend directly
-    if (port === "5174" || port === "5173") {
-      return "";
+    if (protocol === "file:") {
+      return "http://127.0.0.1:8010";
     }
     if (protocol === "http:" && (hostname === "localhost" || hostname === "127.0.0.1")) {
       return `http://${hostname}:8010`;
     }
-    return "http://127.0.0.1:8010";
+    // On deployed domains (e.g. Vercel), use same-origin /api routes
+    return "";
   }
   return "";
 }
@@ -29,11 +29,11 @@ function getApiCandidates() {
     const { port, hostname, protocol } = window.location;
     if (port === "5174" || port === "5173") {
       candidates.push("http://127.0.0.1:8010", "http://localhost:8010");
+    } else if (protocol === "file:") {
+      candidates.push("http://127.0.0.1:8010", "http://localhost:8010");
     } else if (protocol === "http:" && hostname === "localhost") {
       candidates.push("http://127.0.0.1:8010");
     } else if (protocol === "http:" && hostname === "127.0.0.1") {
-      candidates.push("http://localhost:8010");
-    } else if (!candidates.includes("http://localhost:8010")) {
       candidates.push("http://localhost:8010");
     }
   }

@@ -40,7 +40,11 @@
     <script type="module" src="/src/main.jsx"></script>
     <script>
       setTimeout(function () {
-        if (!window.__NEXACORE_MOUNTED__ && window.location.pathname.indexOf("/dist/") === -1) {
+        if (
+          !window.__NEXACORE_MOUNTED__ &&
+          window.location.pathname.indexOf("/frontend/") !== -1 &&
+          window.location.pathname.indexOf("/dist/") === -1
+        ) {
           window.location.replace("./dist/index.html");
         }
       }, 600);

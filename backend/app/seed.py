@@ -1,7 +1,7 @@
 """Seed realistic IT engineering data across all technical teams while preserving custom registered users."""
 
 from datetime import datetime, timedelta, timezone
-from app.auth import hash_password
+from app.auth import hash_password, verify_password
 from app.db import store, utc_now_iso
 
 
@@ -223,16 +223,25 @@ def ensure_seed_data(force: bool = False) -> None:
             if uid not in existing_by_uid:
                 store.set_doc("users", uid, def_user)
             else:
-                store.update_doc(
-                    "users",
-                    uid,
-                    {
+                existing_user = existing_by_uid[uid]
+                desired_phone = existing_user.get("phone") or def_user["phone"]
+                expected_pw = "Manager@2026" if uid == "mgr_elena" else "Employee@2026"
+                current_hash = existing_user.get("passwordHash", "")
+                pw_valid = verify_password(expected_pw, current_hash)
+                if (
+                    existing_user.get("avatarUrl") != def_user["avatarUrl"]
+                    or existing_user.get("team") != def_user["team"]
+                    or existing_user.get("phone") != desired_phone
+                    or not pw_valid
+                ):
+                    updates = {
                         "avatarUrl": def_user["avatarUrl"],
                         "team": def_user["team"],
-                        "phone": existing_by_uid[uid].get("phone") or def_user["phone"],
-                        "passwordHash": mgr_hash if uid == "mgr_elena" else emp_hash,
-                    },
-                )
+                        "phone": desired_phone,
+                    }
+                    if not pw_valid:
+                        updates["passwordHash"] = mgr_hash if uid == "mgr_elena" else emp_hash
+                    store.update_doc("users", uid, updates)
 
         # Backfill avatarUrl for any custom registered users
         for u in existing_users:

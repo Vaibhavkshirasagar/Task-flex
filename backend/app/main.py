@@ -2,12 +2,16 @@
 
 from contextlib import asynccontextmanager
 from pathlib import Path
-from apscheduler.schedulers.background import BackgroundScheduler
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 
-from app.config import settings
+try:
+    from apscheduler.schedulers.background import BackgroundScheduler
+except ImportError:  # Optional in serverless runtimes
+    BackgroundScheduler = None
+
+from app.config import IS_SERVERLESS, settings
 from app.db import store
 from app.routers import (
     auth_router,
@@ -24,20 +28,24 @@ from app.seed import ensure_seed_data
 from app.services.reminders import run_deadline_reminder_sweep
 
 
-scheduler = BackgroundScheduler()
+scheduler = BackgroundScheduler() if (BackgroundScheduler and not IS_SERVERLESS) else None
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    ensure_seed_data()
-    run_deadline_reminder_sweep()
-    if not scheduler.running:
+    try:
+        ensure_seed_data()
+        run_deadline_reminder_sweep()
+    except Exception as exc:
+        print(f"[Startup] Initialization warning: {exc}")
+
+    if scheduler is not None and not scheduler.running:
         scheduler.add_job(run_deadline_reminder_sweep, "interval", hours=6, id="deadline_sweep", replace_existing=True)
         scheduler.start()
     try:
         yield
     finally:
-        if scheduler.running:
+        if scheduler is not None and scheduler.running:
             scheduler.shutdown(wait=False)
 
 
@@ -59,7 +67,7 @@ app.add_middleware(
     allow_origin_regex=(
         r"^(https?://(localhost|127\.0\.0\.1|\[::1\]|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)(:\d+)?"
         r"|https?://app\.taskflex\.company"
-        r"|https://[a-z0-9-]+\.(web\.app|firebaseapp\.com))$"
+        r"|https://[a-z0-9-]+\.(web\.app|firebaseapp\.com|vercel\.app))$"
     ),
     allow_credentials=True,
     allow_methods=["*"],

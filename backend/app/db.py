@@ -8,7 +8,7 @@ import threading
 from typing import Any, Optional
 import uuid
 
-from app.config import settings
+from app.config import BUNDLED_DEMO_DB_PATH, settings
 
 
 COLLECTIONS = [
@@ -71,14 +71,19 @@ class DataStore:
 
     def _load_local(self) -> None:
         with self._lock:
-            self._db_path.parent.mkdir(parents=True, exist_ok=True)
-            if self._db_path.exists():
+            source_path = self._db_path
+            if not source_path.exists() and BUNDLED_DEMO_DB_PATH.exists() and source_path != BUNDLED_DEMO_DB_PATH:
+                source_path = BUNDLED_DEMO_DB_PATH
+
+            if source_path.exists():
                 try:
-                    raw = json.loads(self._db_path.read_text(encoding="utf-8"))
+                    raw = json.loads(source_path.read_text(encoding="utf-8"))
                     for col in COLLECTIONS:
                         self._data[col] = raw.get(col, {})
                 except Exception:
                     self._data = {col: {} for col in COLLECTIONS}
+                if source_path != self._db_path:
+                    self._save_local()
             else:
                 self._save_local()
 
@@ -86,24 +91,28 @@ class DataStore:
         import time
 
         with self._lock:
-            self._db_path.parent.mkdir(parents=True, exist_ok=True)
-            serialized = json.dumps(self._data, indent=2)
-            tmp_path = self._db_path.with_suffix(".tmp")
-            tmp_path.write_text(serialized, encoding="utf-8")
-            for attempt in range(6):
-                try:
-                    tmp_path.replace(self._db_path)
-                    return
-                except PermissionError:
-                    if attempt < 5:
-                        time.sleep(0.03 * (attempt + 1))
-                    else:
-                        # Fallback direct write if OneDrive locks rename target
-                        self._db_path.write_text(serialized, encoding="utf-8")
-                        try:
-                            tmp_path.unlink(missing_ok=True)
-                        except Exception:
-                            pass
+            try:
+                self._db_path.parent.mkdir(parents=True, exist_ok=True)
+                serialized = json.dumps(self._data, indent=2)
+                tmp_path = self._db_path.with_suffix(".tmp")
+                tmp_path.write_text(serialized, encoding="utf-8")
+                for attempt in range(6):
+                    try:
+                        tmp_path.replace(self._db_path)
+                        return
+                    except PermissionError:
+                        if attempt < 5:
+                            time.sleep(0.03 * (attempt + 1))
+                        else:
+                            # Fallback direct write if OneDrive locks rename target
+                            self._db_path.write_text(serialized, encoding="utf-8")
+                            try:
+                                tmp_path.unlink(missing_ok=True)
+                            except Exception:
+                                pass
+            except OSError as exc:
+                # Read-only or ephemeral serverless filesystems fall back to in-memory store
+                print(f"[DataStore] Skipping local persistence ({exc}); keeping in-memory state.")
 
     def reset_local(self) -> None:
         with self._lock:
